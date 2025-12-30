@@ -1,0 +1,14 @@
+# SSL certificates and Let's Encrypt account data
+acme.json
+
+# Environment files with sensitive data
+.env
+*.env
+
+# Logs
+*.log
+
+# OS files
+.DS_Store
+Thumbs.db
+

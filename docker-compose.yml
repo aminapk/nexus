@@ -1,0 +1,63 @@
+version: '3.8'
+
+services:
+  traefik:
+    image: traefik:v2.11
+    container_name: traefik
+    restart: unless-stopped
+    ports:
+      - "80:80"
+      - "443:443"
+      - "8080:8080"  # Traefik dashboard (optional)
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock:ro
+      - ./traefik.yml:/traefik.yml:ro
+      - ./acme.json:/acme.json
+    networks:
+      - nexus-network
+    labels:
+      - "traefik.enable=true"
+      # Dashboard (optional - remove if not needed)
+      - "traefik.http.routers.traefik.rule=Host(`traefik.example.com`)"
+      - "traefik.http.routers.traefik.entrypoints=websecure"
+      - "traefik.http.routers.traefik.tls.certresolver=letsencrypt"
+      - "traefik.http.routers.traefik.service=api@internal"
+      - "traefik.http.routers.traefik.middlewares=auth"
+      - "traefik.http.middlewares.auth.basicauth.users=admin:$$2y$$05$$CHANGE_THIS_PASSWORD_HASH"  # Generate your own password hash using: echo $(htpasswd -nb admin YOUR_PASSWORD) | sed -e s/\\$/\\$\\$/g
+
+  nexus:
+    image: sonatype/nexus3:latest
+    container_name: nexus
+    restart: unless-stopped
+    expose:
+      - "8081"
+    volumes:
+      - nexus-data:/nexus-data
+    environment:
+      - INSTALL4J_ADD_VM_PARAMS=-Xms2703m -Xmx2703m -XX:MaxDirectMemorySize=2703m
+    networks:
+      - nexus-network
+    labels:
+      - "traefik.enable=true"
+      - "traefik.http.routers.nexus.rule=Host(`nexus.example.com`)"
+      - "traefik.http.routers.nexus.entrypoints=websecure"
+      - "traefik.http.routers.nexus.tls.certresolver=letsencrypt"
+      - "traefik.http.routers.nexus.middlewares=nexus-headers"
+      - "traefik.http.services.nexus.loadbalancer.server.port=8081"
+      - "traefik.http.middlewares.nexus-headers.headers.customrequestheaders.X-Forwarded-Proto=https"
+      - "traefik.http.middlewares.nexus-headers.headers.customrequestheaders.X-Forwarded-Host=nexus.example.com"
+      - "traefik.http.middlewares.nexus-headers.headers.sslredirect=true"
+      - "traefik.http.middlewares.nexus-headers.headers.stsSeconds=31536000"
+      - "traefik.http.middlewares.nexus-headers.headers.stsIncludeSubdomains=true"
+      - "traefik.http.middlewares.nexus-headers.headers.stsPreload=true"
+      - "traefik.http.middlewares.nexus-headers.headers.frameDeny=true"
+      - "traefik.http.middlewares.nexus-headers.headers.contentTypeNosniff=true"
+      - "traefik.http.middlewares.nexus-headers.headers.browserXssFilter=true"
+
+volumes:
+  nexus-data:
+    driver: local
+
+networks:
+  nexus-network:
+    driver: bridge
